@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: vfx-forge
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: MCP_SECRET
+        generateValue: true
+      - key: ROBLOX_API_KEY
+        sync: false
+      - key: ROBLOX_USER_ID
+        sync: false

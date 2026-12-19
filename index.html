@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VFX Forge</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f17">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<style>
+:root{--bg:#0d0f17;--card:#171a26;--ink:#e8ebf5;--mut:#8a91a8;--acc:#7c5cff;--line:#262a3d}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:12px;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom))}
+h1{font-size:18px;margin:4px 0 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+button,select,input[type=text],input[type=password]{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff}
+canvas{width:100%;height:300px;border-radius:14px;background:radial-gradient(ellipse at 50% 90%,#1b1f35,#05060b);display:block}
+.chip{padding:7px 12px;border-radius:99px;white-space:nowrap}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:8px}
+.ctl{display:grid;grid-template-columns:92px 1fr 46px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+.ctl input[type=range]{width:100%;accent-color:var(--acc)}
+.ctl output{color:var(--mut);text-align:right}
+input[type=color]{width:44px;height:34px;border:none;background:none;padding:0}
+textarea{width:100%;height:220px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;font:12px ui-monospace,monospace}
+.note{color:var(--mut);font-size:12px}
+h2{font-size:15px;margin:0 0 6px}
+.id{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
+.id b{min-width:60px}.id code{flex:1;overflow:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>VFX Forge <span class="note">Roblox particle studio</span></h1>
+<canvas id="cv"></canvas>
+<div class="row">
+<select id="pre"></select>
+<button class="p" id="replay">Replay</button>
+</div>
+<div class="chips" id="chips"></div>
+<div class="panel" id="ctl"></div>
+
+<div class="panel">
+<h2>Upload to Roblox</h2>
+<div class="note">Makes a glow, ring, spark or smoke texture and uploads it to your Roblox account. You get the real asset ID.</div>
+<div class="row"><input type="password" id="code" placeholder="Access code (your MCP_SECRET)" style="flex:1"></div>
+<div class="row"><select id="kind"><option>glow</option><option>ring</option><option>spark</option><option>smoke</option></select>
+<select id="size"><option>128</option><option selected>256</option><option>512</option></select>
+<button class="p" id="up">Upload</button></div>
+<div id="ids"></div>
+<div class="note" id="upmsg"></div>
+</div>
+
+<div class="panel">
+<h2>Export</h2>
+<div class="row"><input type="text" id="tex" placeholder="Fallback texture rbxassetid (optional)" style="flex:1"><button id="exp">Build Luau</button><button class="p" id="copy">Copy</button></div>
+<textarea id="out" readonly></textarea>
+<div class="note" id="msg">Layers with an uploaded texture use its ID automatically. Paste the script into a Script inside a Part.</div>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let ids=store.get("vfx_ids",{});
+const L=(name,o)=>Object.assign({name,mode:"burst",amount:20,life:.8,speed:20,spread:180,size0:1,size1:0,c0:"#ffffff",c1:"#ff8a1f",light:1,drag:0,accel:0,rot:0,tex:""},o);
+const PRESETS={
+"Shockwave Impact":()=>[
+L("Core Flash",{amount:5,life:.35,speed:0,size0:8,c1:"#ffd27a",tex:"glow"}),
+L("Ring",{mode:"ring",amount:60,life:.6,speed:24,size0:.9,c0:"#fff1c2",tex:"ring"}),
+L("Sparks",{amount:40,life:.9,speed:32,size0:.6,c0:"#ffe9a8",c1:"#ff4b00",drag:2,accel:-18,tex:"spark"}),
+L("Dust",{amount:14,life:1.5,speed:8,size0:2,size1:7,c0:"#8a7f78",c1:"#3a3532",light:0,drag:1.5,accel:2,tex:"smoke"})],
+"Aura Glow":()=>[
+L("Glow",{mode:"stream",amount:14,life:1.6,speed:4,spread:30,size0:5,c0:"#fff0a0",c1:"#ff9d00",accel:6,tex:"glow"}),
+L("Sparkles",{mode:"stream",amount:30,life:1.4,speed:9,spread:40,size0:.5,c0:"#ffffff",c1:"#ffd24a",accel:4,rot:90,tex:"spark"})],
+"Lightning Burst":()=>[
+L("Flash",{amount:4,life:.25,speed:0,size0:10,size1:2,c1:"#5ad2ff",tex:"glow"}),
+L("Arcs",{amount:30,life:.4,speed:44,size0:.5,c0:"#e6fbff",c1:"#2a7bff",drag:3,tex:"spark"}),
+L("Ring",{mode:"ring",amount:48,life:.5,speed:30,size0:.7,c0:"#9fe8ff",c1:"#3050ff",tex:"ring"}),
+L("Embers",{amount:24,life:1.2,speed:12,size0:.4,c0:"#9fe8ff",c1:"#1a2a88",accel:3,drag:1,tex:"glow"})]};
+const S=[["amount","Amount",1,120,1],["life","Lifetime",.1,3,.05],["speed","Speed",0,60,1],["spread","Spread",0,180,1],["size0","Start size",0,12,.1],["size1","End size",0,12,.1],["light","Glow",0,1,.05],["drag","Drag",0,6,.1],["accel","Lift",-30,30,1],["rot","Spin",0,360,5]];
+let layers,sel=0,ps=[],t=0,loop=1.8,fired=false,acc={};
+const cv=$("cv"),cx=cv.getContext("2d");
+function fit(){const d=devicePixelRatio||1,r=cv.getBoundingClientRect();cv.width=r.width*d;cv.height=r.height*d;cx.setTransform(d,0,0,d,0,0)}
+addEventListener("resize",fit);
+function load(n){layers=PRESETS[n]();sel=0;ui();replay()}
+function replay(){ps=[];t=0;fired=false;acc={}}
+function ui(){
+$("chips").innerHTML="";
+layers.forEach((l,i)=>{const b=document.createElement("button");b.className="chip"+(i==sel?" on":"");b.textContent=l.name;b.onclick=()=>{sel=i;ui()};$("chips").append(b)});
+const add=document.createElement("button");add.className="chip";add.textContent="+ Layer";add.onclick=()=>{layers.push(L("Layer "+(layers.length+1),{}));sel=layers.length-1;ui()};$("chips").append(add);
+const l=layers[sel],p=$("ctl");p.innerHTML="";if(!l)return;
+const top=document.createElement("div");top.className="row";
+top.innerHTML='<select id="md"><option value="burst">Burst</option><option value="stream">Stream</option><option value="ring">Ring</option></select><select id="tx"><option value="">No texture</option><option>glow</option><option>ring</option><option>spark</option><option>smoke</option></select><input type="color" id="c0"><input type="color" id="c1"><button id="del">Delete</button>';
+p.append(top);
+$("md").value=l.mode;$("md").onchange=e=>{l.mode=e.target.value;ui();replay()};
+$("tx").value=l.tex||"";$("tx").onchange=e=>l.tex=e.target.value;
+$("c0").value=l.c0;$("c1").value=l.c1;$("c0").oninput=e=>l.c0=e.target.value;$("c1").oninput=e=>l.c1=e.target.value;
+$("del").onclick=()=>{layers.splice(sel,1);sel=0;ui()};
+S.forEach(([k,lab,mn,mx,st])=>{const d=document.createElement("div");d.className="ctl";
+d.innerHTML=`<span>${k=="amount"?(l.mode=="stream"?"Rate/sec":"Count"):lab}</span><input type="range" min="${mn}" max="${mx}" step="${st}" value="${l[k]}"><output>${l[k]}</output>`;
+const r=d.children[1],o=d.children[2];r.oninput=()=>{l[k]=+r.value;o.textContent=r.value};p.append(d)})}
+const rgb=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));
+function spawn(l){
+const k=l.mode=="ring"?Math.random()*6.283:(-90+(Math.random()*2-1)*l.spread)*Math.PI/180,sp=l.speed*10*(.6+Math.random()*.4);
+ps.push({l,x:0,y:0,vx:Math.cos(k)*sp,vy:Math.sin(k)*sp,a:0,life:l.life*(.8+Math.random()*.4)})}
+function fire(){layers.forEach(l=>{if(l.mode!="stream")for(let i=0;i<l.amount;i++)spawn(l)})}
+let last=performance.now();
+function frame(n){
+const dt=Math.min(.05,(n-last)/1000);last=n;t+=dt;
+if(t>=loop){t=0;fired=false}
+if(!fired){fire();fired=true}
+layers.forEach((l,i)=>{if(l.mode=="stream"){acc[i]=(acc[i]||0)+l.amount*dt;while(acc[i]>=1){spawn(l);acc[i]--}}});
+const R=cv.getBoundingClientRect(),w=R.width,h=R.height,ox=w/2,oy=h*.62;
+cx.clearRect(0,0,w,h);
+ps=ps.filter(p=>(p.a+=dt)<p.life);
+ps.forEach(p=>{const l=p.l,f=Math.exp(-l.drag*dt);p.vx*=f;p.vy*=f;p.vy-=l.accel*10*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
+const u=p.a/p.life,a=rgb(l.c0),b=rgb(l.c1),c=a.map((v,i)=>Math.round(v+(b[i]-v)*u)),
+r=Math.max(.5,(l.size0+(l.size1-l.size0)*u)*10),al=(1-u)*(u<.08?u/.08:1);
+cx.globalCompositeOperation=l.light>.5?"lighter":"source-over";
+const g=cx.createRadialGradient(ox+p.x,oy+p.y,0,ox+p.x,oy+p.y,r);
+g.addColorStop(0,`rgba(${c},${al})`);g.addColorStop(l.light>.5?.4:.7,`rgba(${c},${al*.5})`);g.addColorStop(1,`rgba(${c},0)`);
+cx.fillStyle=g;cx.beginPath();cx.arc(ox+p.x,oy+p.y,r,0,6.283);cx.fill()});
+requestAnimationFrame(frame)}
+
+/* Upload + copy */
+async function copy(text,btn){
+let ok=false;try{await navigator.clipboard.writeText(text);ok=true}catch(e){try{const ta=document.createElement("textarea");ta.value=text;document.body.append(ta);ta.select();ok=document.execCommand("copy");ta.remove()}catch(e2){}}
+if(btn){const o=btn.textContent;btn.textContent=ok?"Copied":"Copy failed";setTimeout(()=>btn.textContent=o,1200)}return ok}
+function showIds(){
+$("ids").innerHTML="";
+Object.entries(ids).forEach(([k,v])=>{const d=document.createElement("div");d.className="id";
+d.innerHTML=`<b>${k}</b><code>${v}</code><button>Copy</button>`;
+d.querySelector("button").onclick=e=>copy(v,e.target);$("ids").append(d)})}
+$("code").value=store.get("vfx_code","");
+$("up").onclick=async()=>{
+const code=$("code").value.trim();if(!code){$("upmsg").textContent="Enter your access code first.";return}
+store.set("vfx_code",code);$("up").disabled=true;$("upmsg").textContent="Uploading. Roblox can take up to 45 seconds.";
+try{
+const kind=$("kind").value,r=await fetch("/api/publish",{method:"POST",headers:{"content-type":"application/json","x-access-code":code},body:JSON.stringify({kind,size:+$("size").value,name:"VFX "+kind})});
+const j=await r.json();if(!r.ok)throw new Error(j.error||"Upload failed");
+ids[kind]=j.assetId;store.set("vfx_ids",ids);showIds();$("upmsg").textContent="Done. Asset ID saved and used in the export.";
+}catch(e){$("upmsg").textContent=String(e.message||e)}
+$("up").disabled=false};
+
+/* Luau export */
+const n2=v=>+(+v).toFixed(2),c3=h=>"Color3.fromRGB("+rgb(h).join(", ")+")";
+function exportLua(){
+const fb=$("tex").value.trim(),fbx=fb?(/^\d+$/.test(fb)?"rbxassetid://"+fb:fb):"rbxasset://textures/particles/sparkles_main.dds";
+let s="-- Generated by VFX Forge\nlocal function make(parent)\n\tlocal fx = {}\n";
+layers.forEach(l=>{const burst=l.mode!="stream",sp=l.mode=="ring"?180:l.spread,tx=l.tex&&ids[l.tex]?"rbxassetid://"+ids[l.tex]:fbx;
+s+=`\tdo\n\t\tlocal e = Instance.new("ParticleEmitter")\n\t\te.Name = "${l.name}"\n\t\te.Texture = "${tx}"\n\t\te.Rate = ${burst?0:l.amount}\n\t\te.Lifetime = NumberRange.new(${n2(l.life*.8)}, ${n2(l.life*1.2)})\n\t\te.Speed = NumberRange.new(${n2(l.speed*.6)}, ${n2(l.speed)})\n\t\te.SpreadAngle = Vector2.new(${sp}, ${sp})\n\t\te.Size = NumberSequence.new(${n2(l.size0)}, ${n2(l.size1)})\n\t\te.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.08, 0), NumberSequenceKeypoint.new(1, 1)})\n\t\te.Color = ColorSequence.new(${c3(l.c0)}, ${c3(l.c1)})\n\t\te.LightEmission = ${l.light}\n\t\te.Drag = ${l.drag}\n\t\te.Acceleration = Vector3.new(0, ${l.accel}, 0)\n\t\te.RotSpeed = NumberRange.new(${l.rot})\n\t\te.Enabled = ${burst?"false":"true"}\n\t\te.Parent = parent\n\t\ttable.insert(fx, {emitter = e, count = ${burst?l.amount:0}})\n\tend\n`});
+return s+"\treturn fx\nend\n\nlocal function play(fx)\n\tfor _, f in ipairs(fx) do\n\t\tif f.count > 0 then f.emitter:Emit(f.count) end\n\tend\nend\n\nlocal fx = make(script.Parent) -- put this Script inside a Part or Attachment\nplay(fx)\nreturn {make = make, play = play}\n"}
+$("exp").onclick=()=>$("out").value=exportLua();
+$("copy").onclick=async e=>{$("out").value=exportLua();const ok=await copy($("out").value,e.target);$("msg").textContent=ok?"Copied.":"Copy blocked. Long-press the text and copy it."};
+$("replay").onclick=replay;
+Object.keys(PRESETS).forEach(k=>{const o=document.createElement("option");o.textContent=k;$("pre").append(o)});
+$("pre").onchange=e=>load(e.target.value);
+fit();showIds();load("Shockwave Impact");requestAnimationFrame(frame);
+if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
+</script>
+</body>
+</html>
